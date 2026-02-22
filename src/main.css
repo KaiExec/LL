@@ -1,0 +1,25 @@
+@import "tailwindcss";
+
+@layer base {
+    #app {
+        padding-top: env(safe-area-inset-top);
+        @apply bg-yellow-200;
+        height: 100vh;
+    }
+}
+
+@theme {
+    @keyframes rise-fade-optimized {
+        from {
+            transform: translateY(0);
+            opacity: 0;
+        }
+
+        to {
+            transform: translateY(-4rem);
+            opacity: 1;
+        }
+    }
+
+    --animate-rise-fade: rise-fade-optimized 0.4s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
