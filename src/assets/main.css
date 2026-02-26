@@ -3,7 +3,7 @@
 @layer base {
     #app {
         padding-top: env(safe-area-inset-top);
-        @apply bg-yellow-200;
+        @apply bg-black;
         height: 100vh;
     }
 }
