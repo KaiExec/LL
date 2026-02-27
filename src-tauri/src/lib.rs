@@ -4,6 +4,9 @@ mod store_recording;
 #[path = "./invokes/timer.rs"]
 mod timer;
 
+#[path = "./invokes/sayings.rs"]
+mod sayings;
+
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 mod structure;
@@ -19,7 +22,10 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             store_recording::store_recording,
             timer::start_timer,
-            timer::stop_timer
+            timer::stop_timer,
+            sayings::sayings_read,
+            sayings::sayings_change,
+            sayings::sayings_add
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

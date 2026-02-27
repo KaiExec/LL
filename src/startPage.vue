@@ -16,6 +16,7 @@
         <input
           v-model="timerData.hours"
           type="text"
+          :disabled="isTiming"
           inputmode="numeric"
           maxlength="1"
           class="timer-input w-8 bg-transparent text-center focus:outline-none focus:bg-blue-600 rounded transition-colors"
@@ -28,6 +29,7 @@
         <input
           v-model="timerData.minutes"
           type="text"
+          :disabled="isTiming"
           inputmode="numeric"
           maxlength="2"
           class="timer-input w-14 bg-transparent text-center focus:outline-none focus:bg-blue-600 rounded transition-colors"
@@ -40,6 +42,7 @@
         <input
           v-model="timerData.seconds"
           type="text"
+          :disabled="isTiming"
           inputmode="numeric"
           maxlength="2"
           class="timer-input w-14 bg-transparent text-center focus:outline-none focus:bg-blue-600 rounded transition-colors"
@@ -124,24 +127,12 @@ import {
   requestPermission,
   isPermissionGranted,
 } from "@tauri-apps/plugin-notification";
-
-const ensureNotificationAccess = async () => {
-  const granted = await isPermissionGranted();
-  if (!granted) {
-    const permission = await requestPermission();
-    console.log("Permission: ", permission);
-  }
-};
-
+import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { invoke } from "@tauri-apps/api/core";
-import { computed, reactive, ref } from "vue";
-const timerTriggerBtn = ref<HTMLElement | null>(null);
-const [isVisible, isVisibleAni] = [ref(false), ref(false)];
-isVisible.value = false;
-const handleAnimation = () => {
-  isVisibleAni.value = true;
-};
+import { computed, reactive, ref, onMounted, onUnmounted } from "vue";
+import { TimerMode } from "./bindings/TimerMode";
 
+// ------- References -------
 const sayings = ref([
   "这是1个测试",
   "这是2个测试",
@@ -153,9 +144,31 @@ const sayings = ref([
   "这是8个测试",
 ]);
 
+const timerTriggerBtn = ref<HTMLElement | null>(null);
+const [isVisible, isVisibleAni] = [ref(false), ref(false)];
 const activeIndex = ref<number | null>(
   Math.floor(Math.random() * sayings.value.length),
 );
+const timerMode = ref<TimerMode>("countDown");
+const isTiming = ref<boolean>(false);
+const timerData = reactive({
+  hours: "0",
+  minutes: "00",
+  seconds: "00",
+});
+
+const totalSeconds = computed(() => {
+  return (
+    parseInt(timerData.hours, 10) * 3600 +
+    parseInt(timerData.minutes, 10) * 60 +
+    parseInt(timerData.seconds, 10)
+  );
+});
+
+// ------- HandleFunction -------
+const handleAnimation = () => {
+  isVisibleAni.value = true;
+};
 
 const handleNextRandom = () => {
   const current = activeIndex.value;
@@ -169,16 +182,6 @@ const handleNextRandom = () => {
 };
 
 type TimerUnit = "hours" | "minutes" | "seconds";
-import { TimerMode } from "./bindings/TimerMode";
-
-const timerMode = ref<TimerMode>("countDown");
-const isTiming = ref<boolean>(false);
-
-const timerData = reactive({
-  hours: "0",
-  minutes: "00",
-  seconds: "00",
-});
 
 onLongPress(timerTriggerBtn, () => {
   timerData.hours = "0";
@@ -207,32 +210,33 @@ const formatValue = (type: TimerUnit): void => {
   }
 };
 
-const totalSeconds = computed(() => {
-  return (
-    parseInt(timerData.hours, 10) * 3600 +
-    parseInt(timerData.minutes, 10) * 60 +
-    parseInt(timerData.seconds, 10)
-  );
-});
 const handleTimerTrigger = () => {
+  if (isTiming.value) {
+    isTiming.value = false;
+    invoke("stop_timer");
+    return;
+  }
   if (
-    !isTiming.value &&
-    (timerMode.value === "countUp" ||
-      (timerMode.value === "countDown" && totalSeconds.value != 0))
+    timerMode.value === "countUp" ||
+    (timerMode.value === "countDown" && totalSeconds.value != 0)
   ) {
     isTiming.value = true;
     invoke("start_timer", {
       baseSeconds: totalSeconds.value,
       mode: timerMode.value,
     });
-  } else {
-    isTiming.value = false;
-    invoke("stop_timer");
   }
 };
 
-import { onMounted, onUnmounted } from "vue";
-import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+// ------- Mount & unMount -------
+
+const ensureNotificationAccess = async () => {
+  const granted = await isPermissionGranted();
+  if (!granted) {
+    const permission = await requestPermission();
+    console.log("Permission: ", permission);
+  }
+};
 
 let unlistenTimerTick: UnlistenFn | null = null;
 let unlistenTimerFinished: UnlistenFn | null = null;
