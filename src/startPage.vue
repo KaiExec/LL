@@ -14,7 +14,7 @@
     >
       <div class="flex items-center flex-nowrap font-mono text-4xl font-bold">
         <input
-          v-model="timerData.hours.value"
+          v-model="timerData.hours"
           type="text"
           inputmode="numeric"
           maxlength="1"
@@ -26,7 +26,7 @@
         <span class="mx-1 opacity-70">:</span>
 
         <input
-          v-model="timerData.minutes.value"
+          v-model="timerData.minutes"
           type="text"
           inputmode="numeric"
           maxlength="2"
@@ -38,7 +38,7 @@
         <span class="mx-1 opacity-70">:</span>
 
         <input
-          v-model="timerData.seconds.value"
+          v-model="timerData.seconds"
           type="text"
           inputmode="numeric"
           maxlength="2"
@@ -49,14 +49,25 @@
       </div>
       <div class="mt-4 flex gap-4">
         <button
+          @click="
+            () => {
+              if (timerMode === 'countDown') {
+                timerMode = 'countUp';
+              } else {
+                timerMode = 'countDown';
+              }
+            }
+          "
+          :disabled="isTiming"
           class="px-4 py-2 text-sm font-medium border border-white/30 hover:bg-white/10 active:scale-95 rounded-lg transition-all"
         >
-          trigger mode
+          {{ timerMode + "✅" }}
         </button>
 
         <button
+          :disabled="timerMode == 'countDown' && totalSeconds === 0"
           ref="timerTriggerBtn"
-          @click="handleOnclickStart"
+          @click="handleTimerTrigger"
           class="px-6 py-2 font-bold bg-white text-blue-600 hover:bg-blue-50 active:scale-95 rounded-lg shadow-md transition-all select-none [-webkit-touch-callout:none]"
         >
           {{ isTiming ? "Stop" : "Start" }}
@@ -123,7 +134,7 @@ const ensureNotificationAccess = async () => {
 };
 
 import { invoke } from "@tauri-apps/api/core";
-import { ref } from "vue";
+import { computed, reactive, ref } from "vue";
 const timerTriggerBtn = ref<HTMLElement | null>(null);
 const [isVisible, isVisibleAni] = [ref(false), ref(false)];
 isVisible.value = false;
@@ -139,6 +150,7 @@ const sayings = ref([
   "这是5个测试",
   "这是6个测试",
   "这是7个测试",
+  "这是8个测试",
 ]);
 
 const activeIndex = ref<number | null>(
@@ -157,18 +169,21 @@ const handleNextRandom = () => {
 };
 
 type TimerUnit = "hours" | "minutes" | "seconds";
+import { TimerMode } from "./bindings/TimerMode";
 
+const timerMode = ref<TimerMode>("countDown");
 const isTiming = ref<boolean>(false);
-const timerData = {
-  hours: ref<string>("0"),
-  minutes: ref<string>("00"),
-  seconds: ref<string>("00"),
-};
+
+const timerData = reactive({
+  hours: "0",
+  minutes: "00",
+  seconds: "00",
+});
 
 onLongPress(timerTriggerBtn, () => {
-  timerData.hours.value = "0";
-  timerData.minutes.value = "00";
-  timerData.seconds.value = "00";
+  timerData.hours = "0";
+  timerData.minutes = "00";
+  timerData.seconds = "00";
 });
 
 const handleInput = (event: Event, type: TimerUnit, max: number): void => {
@@ -181,26 +196,34 @@ const handleInput = (event: Event, type: TimerUnit, max: number): void => {
       val = max.toString();
     }
   }
-  timerData[type].value = val;
+  timerData[type] = val;
 };
 
 const formatValue = (type: TimerUnit): void => {
   if (type === "hours") {
-    if (timerData.hours.value === "") timerData.hours.value = "0";
+    if (timerData.hours === "") timerData.hours = "0";
   } else {
-    timerData[type].value = timerData[type].value.padStart(2, "0");
+    timerData[type] = timerData[type].padStart(2, "0");
   }
 };
 
-const handleOnclickStart = () => {
-  const totalSeconds =
-    parseInt(timerData.hours.value, 10) * 3600 +
-    parseInt(timerData.minutes.value, 10) * 60 +
-    parseInt(timerData.seconds.value, 10);
-  if (!isTiming.value && totalSeconds) {
+const totalSeconds = computed(() => {
+  return (
+    parseInt(timerData.hours, 10) * 3600 +
+    parseInt(timerData.minutes, 10) * 60 +
+    parseInt(timerData.seconds, 10)
+  );
+});
+const handleTimerTrigger = () => {
+  if (
+    !isTiming.value &&
+    (timerMode.value === "countUp" ||
+      (timerMode.value === "countDown" && totalSeconds.value != 0))
+  ) {
     isTiming.value = true;
     invoke("start_timer", {
-      totalSeconds: totalSeconds,
+      baseSeconds: totalSeconds.value,
+      mode: timerMode.value,
     });
   } else {
     isTiming.value = false;
@@ -216,18 +239,18 @@ let unlistenTimerFinished: UnlistenFn | null = null;
 
 onMounted(async () => {
   ensureNotificationAccess();
-  unlistenTimerTick = await listen<{ seconds_remain: number }>(
+  unlistenTimerTick = await listen<{ seconds_payload: number }>(
     "timer-tick",
     (event) => {
       if (!isTiming.value) {
         return;
       }
-      const total = event.payload.seconds_remain;
-      timerData.hours.value = Math.floor(total / 3600).toString();
-      timerData.minutes.value = Math.floor((total % 3600) / 60)
+      const total = event.payload.seconds_payload;
+      timerData.hours = Math.floor(total / 3600).toString();
+      timerData.minutes = Math.floor((total % 3600) / 60)
         .toString()
         .padStart(2, "0");
-      timerData.seconds.value = Math.floor((total % 3600) % 60)
+      timerData.seconds = Math.floor((total % 3600) % 60)
         .toString()
         .padStart(2, "0");
       console.log(total);
